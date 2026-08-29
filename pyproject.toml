@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pentest-swarm"
+version = "0.1.0"
+description = "Multi-agent authorized pentest framework with recon, CVE analysis, sandboxed exploit verification, and a natural-language CLI agent."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Your Name" }
+]
+keywords = ["security", "pentest", "llm-agent", "cybersecurity", "cve"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = [
+    "openai>=1.30",
+    "requests>=2.31",
+    "urllib3>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.scripts]
+pentest-swarm = "pentest_swarm.core:main"
+pentest-agent = "pentest_swarm.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

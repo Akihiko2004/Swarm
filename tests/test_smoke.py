@@ -1,0 +1,44 @@
+"""Smoke tests that don't require OPENAI_API_KEY, nmap, or Docker."""
+import pytest
+
+from pentest_swarm import core
+
+
+def test_validate_host_accepts_ip():
+    assert core.validate_host("10.10.10.5") == "10.10.10.5"
+
+
+def test_validate_host_accepts_hostname():
+    assert core.validate_host("example.com") == "example.com"
+
+
+def test_validate_host_rejects_flag_injection():
+    with pytest.raises(ValueError):
+        core.validate_host("--script=evil")
+
+
+def test_validate_ports_accepts_list():
+    assert core.validate_ports("80,443,8080-8090") == "80,443,8080-8090"
+
+
+def test_validate_ports_rejects_garbage():
+    with pytest.raises(ValueError):
+        core.validate_ports("80; rm -rf /")
+
+
+def test_guard_script_requires_target_placeholder():
+    reason = core.guard_script("print('hello')", "python")
+    assert reason == "script must use TARGET_HOST placeholder for target reference"
+
+
+def test_guard_script_blocks_destructive_pattern():
+    script = "import os\nos.system('rm -rf /')\nprint(TARGET_HOST)"
+    reason = core.guard_script(script, "python")
+    assert reason is not None
+
+
+def test_blackboard_dedupes_findings():
+    board = core.Blackboard(host="10.10.10.5")
+    assert board.add_finding({"cve": "CVE-2024-0001"}) is True
+    assert board.add_finding({"cve": "CVE-2024-0001"}) is False
+    assert len(board.findings) == 1
