@@ -1,4 +1,4 @@
-# pentest-swarm
+# Swarm
 
 A multi-agent authorized pentest framework: recon → CVE analysis → sandboxed
 exploit verification → report, orchestrated by LLM agents on a shared
@@ -22,7 +22,7 @@ agent shell.
 - **CISA KEV + NVD integration** — findings are cross-checked against the
   Known Exploited Vulnerabilities catalog, with rate-limited NVD lookups.
 - **Two ways to drive it:**
-  - `pentest-swarm` — one-shot CLI, runs the full pipeline and prints JSON.
+  - `Swarm` — one-shot CLI, runs the full pipeline and prints JSON.
   - `pentest-agent` — interactive shell with both explicit commands
     (`target`, `recon`, `cve`, `exploit`, `report`, `run`, `status`) **and**
     a natural-language `ask` command backed by LLM function-calling.
@@ -50,8 +50,8 @@ agent shell.
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/pentest-swarm.git
-cd pentest-swarm
+git clone https://github.com/Akihiko2004/Swarm.git
+cd Swarm
 pip install -e .
 ```
 
@@ -109,7 +109,7 @@ capabilities or bypass the authorization gate, guard checks, or sandbox.
 ## Project layout
 
 ```
-src/pentest_swarm/
+src/Swarm/
   core.py   # Blackboard, agents, tools, Orchestrator, DockerSandbox, guard
   cli.py    # interactive shell + natural-language agent (ask)
 docs/
