@@ -16,7 +16,7 @@ jobs:
       - name: Install package
         run: pip install -e ".[dev]"
       - name: Byte-compile check
-        run: python -m py_compile src/Swarm/core.py src/Swarm/cli.py
+        run: python -m py_compile src/penntest-swarm/core.py src/pentest-swarm/cli.py
       - name: Lint
         run: ruff check src/ || true
       - name: Run tests
