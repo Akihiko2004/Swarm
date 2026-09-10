@@ -75,7 +75,7 @@ target doesn't loop forever.
 
 ## CLI layers
 
-- `core.py` — library + one-shot `Swarm` CLI (argparse), no
+- `core.py` — library + one-shot `pentest-swarm` CLI (argparse), no
   interactive state.
 - `cli.py` — interactive shell (`pentest-agent`), keeps a `Blackboard` alive
   across commands. All state-changing operations are implemented once as
