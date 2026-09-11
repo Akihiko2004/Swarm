@@ -59,11 +59,36 @@ Requires:
 - Python ≥ 3.10
 - `nmap` and `searchsploit` on `PATH`
 - Docker daemon running (only needed for exploit-verification)
-- `OPENAI_API_KEY` environment variable set
+- An LLM API key (OpenAI by default, or any OpenAI-compatible endpoint — see below)
 
 ```bash
 export OPENAI_API_KEY="sk-..."
 ```
+
+### Using Gemini instead of OpenAI
+
+Gemini exposes an OpenAI-compatible endpoint, so no code changes are
+needed — just point the client at it via environment variables:
+
+```bash
+export LLM_API_KEY="AIza..."          # from https://aistudio.google.com/apikey
+export LLM_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
+export LLM_MODEL="gemini-2.5-flash"   # or another current Gemini model
+```
+
+`LLM_API_KEY`/`LLM_BASE_URL`/`LLM_MODEL` take priority over `OPENAI_API_KEY`
+when set, so you can switch providers without touching the code. This also
+works with any other OpenAI-compatible provider (Groq, OpenRouter, a local
+vLLM/Ollama server, etc.) — just change `LLM_BASE_URL` and `LLM_MODEL`.
+
+> Note: a Google AI Pro/Advanced *consumer* subscription (e.g. the free
+> student plan) raises usage limits inside the Gemini app and AI Studio's
+> web UI — it does not by itself grant API quota for external programs like
+> this one. Generate a separate key at Google AI Studio; the Gemini API has
+> its own free tier that works independently of that subscription. Tool
+> calling on Gemini's OpenAI-compatible endpoint is supported but newer than
+> OpenAI's — if you hit odd `finish_reason`/tool-call behavior, try a
+> different Gemini model version.
 
 ## Usage
 
