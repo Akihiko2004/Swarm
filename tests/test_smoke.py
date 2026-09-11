@@ -42,3 +42,35 @@ def test_blackboard_dedupes_findings():
     assert board.add_finding({"cve": "CVE-2024-0001"}) is True
     assert board.add_finding({"cve": "CVE-2024-0001"}) is False
     assert len(board.findings) == 1
+
+
+def test_sanitize_assistant_message_strips_extra_fields():
+    class FakeMsg:
+        role = "assistant"
+        content = "hello"
+        tool_calls = None
+        annotations = []  # field OpenAI SDK them, Groq tu choi
+
+    d = core._sanitize_assistant_message(FakeMsg())
+    assert d == {"role": "assistant", "content": "hello"}
+    assert "annotations" not in d
+
+
+def test_sanitize_assistant_message_keeps_tool_calls():
+    class FakeFn:
+        name = "nmap_scan"
+        arguments = '{"host": "10.10.10.5"}'
+
+    class FakeToolCall:
+        id = "call_1"
+        type = "function"
+        function = FakeFn()
+
+    class FakeMsg:
+        role = "assistant"
+        content = None
+        tool_calls = [FakeToolCall()]
+
+    d = core._sanitize_assistant_message(FakeMsg())
+    assert d["tool_calls"][0]["function"]["name"] == "nmap_scan"
+    assert "annotations" not in d
