@@ -1,4 +1,6 @@
 """Smoke tests that don't require OPENAI_API_KEY, nmap, or Docker."""
+import json
+
 import pytest
 
 from pentest_swarm import core
@@ -86,3 +88,58 @@ def test_blackboard_context_flags_unspecified_ports():
     board = core.Blackboard(host="10.10.10.5", ports="")
     ctx = board.to_context()
     assert "khong chi dinh" in ctx
+
+
+def test_agent_run_records_nmap_result_into_board_services(monkeypatch):
+    """Regression test: ReconAgent calling nmap_scan must actually persist
+    the discovered services into board.services (previously set_services()/
+    merge_services() existed but nothing ever called them, so board.services
+    stayed empty forever regardless of what nmap found)."""
+
+    class FakeFn:
+        def __init__(self, name, arguments):
+            self.name = name
+            self.arguments = arguments
+
+    class FakeToolCall:
+        def __init__(self, id_, name, arguments):
+            self.id = id_
+            self.type = "function"
+            self.function = FakeFn(name, arguments)
+
+    class FakeMessage:
+        def __init__(self, content, tool_calls):
+            self.role = "assistant"
+            self.content = content
+            self.tool_calls = tool_calls
+
+    class FakeResponse:
+        def __init__(self, message):
+            self.choices = [type("C", (), {"message": message})()]
+
+    call_count = {"n": 0}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                tc = FakeToolCall("call_1", "nmap_scan",
+                                   '{"host": "10.10.10.5", "ports": "31095"}')
+                return FakeResponse(FakeMessage(None, [tc]))
+            return FakeResponse(FakeMessage("Recon done", None))
+
+    fake_client = type("FakeClient", (), {
+        "chat": type("Chat", (), {"completions": FakeCompletions()})(),
+    })()
+
+    monkeypatch.setattr(core, "get_client", lambda: fake_client)
+    monkeypatch.setitem(
+        core.AGENT_TOOLS["recon"], "nmap_scan",
+        lambda **kwargs: json.dumps({"31095": {"banner": "nginx 1.28.0", "cpe": []}}),
+    )
+
+    board = core.Blackboard(host="10.10.10.5", ports="31095")
+    out = core.ReconAgent(board).run()
+
+    assert board.services == {"31095": {"banner": "nginx 1.28.0", "cpe": []}}
+    assert out == "Recon done"
