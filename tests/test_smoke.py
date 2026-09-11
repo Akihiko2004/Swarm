@@ -74,3 +74,15 @@ def test_sanitize_assistant_message_keeps_tool_calls():
     d = core._sanitize_assistant_message(FakeMsg())
     assert d["tool_calls"][0]["function"]["name"] == "nmap_scan"
     assert "annotations" not in d
+
+
+def test_blackboard_context_includes_target_ports():
+    board = core.Blackboard(host="10.10.10.5", ports="31095")
+    ctx = board.to_context()
+    assert '"target_ports": "31095"' in ctx
+
+
+def test_blackboard_context_flags_unspecified_ports():
+    board = core.Blackboard(host="10.10.10.5", ports="")
+    ctx = board.to_context()
+    assert "khong chi dinh" in ctx
