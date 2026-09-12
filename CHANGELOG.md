@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.1
+
+- **Debug/observability:** `audit.jsonl` previously only logged tool *call*
+  parameters, never the *result* a tool returned. This made it impossible
+  to tell whether `nmap_scan` genuinely failed/returned unexpected data, or
+  whether the merge-into-`board.services` logic itself was broken, when
+  `board.services` stays empty after a recon that appears to succeed in the
+  agent's text summary. Every tool call's result (truncated to 400 chars)
+  is now logged as `result:<tool_name>`.
+
 ## v0.2.0
 
 Batch of fixes found while debugging real usage against an HTB-style
