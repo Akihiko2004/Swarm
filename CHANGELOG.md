@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.4.0
+
+**Detection-quality fix, not just a bug fix.** Real-world testing against
+a CTF target running OpenSSH 9.6p1 returned zero CVE candidates despite
+that version range being affected by the well-known CVE-2024-6387
+("regreSSHion") RCE. Root cause: `nvd_lookup` does plain keyword text
+search, which cannot match CVEs described as version *ranges* ("affects
+OpenSSH before 9.8p1") since the description text never contains the
+literal running version string. NVD's CPE-based matching handles ranges
+correctly and is the right tool for this — but the existing `cpe_lookup`
+only accepted CPE 2.3-formatted strings, while `nmap` emits CPE 2.2 URI
+bindings (`cpe:/a:vendor:product:version`), so every CPE nmap discovered
+was rejected as "malformed" and never actually used.
+
+- **Fix:** added `_normalize_cpe()` to convert nmap's CPE 2.2 output into
+  proper 13-field CPE 2.3 strings before querying NVD; `cpe_lookup` now
+  accepts both formats.
+- **Fix:** `CVE_PROMPT` now explicitly instructs the agent to try
+  `cpe_lookup` first whenever a CPE is available from recon, using
+  `nvd_lookup` as a keyword-based supplement rather than the primary
+  method — since keyword search alone systematically misses range-based
+  CVEs like regreSSHion.
+- Added unit tests for CPE 2.2→2.3 normalization (including a padding
+  edge case caught during testing: the first implementation produced a
+  12-field string, one field short of the required 13).
+
 ## v0.3.2
 
 - **Fix (UX):** `target` rejected anything that wasn't a bare hostname/IP,

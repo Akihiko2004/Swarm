@@ -107,6 +107,21 @@ def test_shell_target_extracts_port_from_url():
     assert s.board.ports == "31337"
 
 
+def test_normalize_cpe_converts_nmap_style_22_to_23():
+    normalized = core._normalize_cpe("cpe:/a:openbsd:openssh:9.6p1")
+    assert normalized == "cpe:2.3:a:openbsd:openssh:9.6p1:*:*:*:*:*:*:*"
+    assert len(normalized.split(":")) == 13
+
+
+def test_normalize_cpe_pads_short_23_string():
+    normalized = core._normalize_cpe("cpe:2.3:a:openbsd:openssh:9.6p1")
+    assert len(normalized.split(":")) == 13
+
+
+def test_normalize_cpe_rejects_garbage():
+    assert core._normalize_cpe("not-a-cpe-string") is None
+
+
 def test_agent_run_records_nmap_result_into_board_services(monkeypatch):
     """Regression test: ReconAgent calling nmap_scan must actually persist
     the discovered services into board.services (previously set_services()/
