@@ -143,3 +143,64 @@ def test_agent_run_records_nmap_result_into_board_services(monkeypatch):
 
     assert board.services == {"31095": {"banner": "nginx 1.28.0", "cpe": []}}
     assert out == "Recon done"
+
+
+def test_agent_run_falls_back_to_http_probe_when_nmap_finds_nothing(monkeypatch):
+    """Regression test cho ca thuc te: nmap bi chan/khong xac dinh duoc
+    service (tra ve {}), nhung http_probe van thanh cong voi status code
+    that. board.services phai van duoc dien tu ket qua http_probe, khong
+    duoc coi la "khong co service nao" chi vi nmap that bai."""
+
+    class FakeFn:
+        def __init__(self, name, arguments):
+            self.name = name
+            self.arguments = arguments
+
+    class FakeToolCall:
+        def __init__(self, id_, name, arguments):
+            self.id = id_
+            self.type = "function"
+            self.function = FakeFn(name, arguments)
+
+    class FakeMessage:
+        def __init__(self, content, tool_calls):
+            self.role = "assistant"
+            self.content = content
+            self.tool_calls = tool_calls
+
+    class FakeResponse:
+        def __init__(self, message):
+            self.choices = [type("C", (), {"message": message})()]
+
+    call_count = {"n": 0}
+
+    def fake_create(**kwargs):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            tc = FakeToolCall("call_1", "nmap_scan",
+                               '{"host": "154.57.164.73", "ports": "30153"}')
+            return FakeResponse(FakeMessage(None, [tc]))
+        if call_count["n"] == 2:
+            tc = FakeToolCall("call_2", "http_probe",
+                               '{"url": "http://154.57.164.73:30153"}')
+            return FakeResponse(FakeMessage(None, [tc]))
+        return FakeResponse(FakeMessage("Recon done", None))
+
+    fake_client = type("FakeClient", (), {
+        "chat": type("Chat", (), {"completions": type("Comp", (), {"create": staticmethod(fake_create)})()})(),
+    })()
+
+    monkeypatch.setattr(core, "get_client", lambda: fake_client)
+    monkeypatch.setitem(core.AGENT_TOOLS["recon"], "nmap_scan", lambda **kwargs: "{}")
+    monkeypatch.setitem(
+        core.AGENT_TOOLS["recon"], "http_probe",
+        lambda **kwargs: json.dumps({"status": 200, "server": "nginx/1.28.0",
+                                      "x_powered_by": "", "generator": ""}),
+    )
+
+    board = core.Blackboard(host="154.57.164.73", ports="30153")
+    core.ReconAgent(board).run()
+
+    assert "30153" in board.services
+    assert "nginx/1.28.0" in board.services["30153"]["banner"]
+    assert any("nginx/1.28.0" in t for t in board.web_tech)

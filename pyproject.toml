@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pentest-swarm"
-version = "0.2.1"
+version = "0.3.0"
 description = "Multi-agent authorized pentest framework with recon, CVE analysis, sandboxed exploit verification, and a natural-language CLI agent."
 readme = "README.md"
 license = { text = "MIT" }

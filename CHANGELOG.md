@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.3.0
+
+Root cause finally confirmed via the new `result:<tool>` audit logging
+from v0.2.1: `nmap_scan` was genuinely returning `{}` against a real
+target (some hosts rate-limit/block nmap's version-detection probes
+specifically while still answering plain HTTP requests normally), while
+`http_probe` was correctly getting a real `200` response with a `Server`
+header. The reported `nginx/1.28.0` across multiple runs was real data
+from `http_probe`, not model hallucination — but `board.services` only
+ever got populated from `nmap_scan` results, so a successful `http_probe`
+with a failed `nmap_scan` still left the CVE phase blocked with "chua co
+service nao".
+
+- **Fix:** `parse_nmap_xml` used to silently drop any port that nmap
+  marked `open` but couldn't identify a service/version for — the port
+  simply vanished from the results instead of being recorded as
+  "open, service unknown". It now records these ports too.
+- **Fix:** a successful `http_probe` (i.e. one that got a real HTTP status
+  code back) is now also merged directly into `board.services` for the
+  probed port, independent of whether `nmap_scan` found anything. This
+  means recon no longer fully depends on nmap's version-detection probes
+  succeeding — a plain HTTP response is now enough to unblock the CVE
+  phase.
+- Added a regression test reproducing the exact real-world scenario
+  (`nmap_scan` → `{}`, `http_probe` → real 200 + Server header) to make
+  sure `board.services` ends up populated either way.
+
 ## v0.2.1
 
 - **Debug/observability:** `audit.jsonl` previously only logged tool *call*
