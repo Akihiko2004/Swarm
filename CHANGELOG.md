@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.4.1
+
+Confirmed via audit log that v0.4.0's CPE fix works correctly — `cpe_lookup`
+on a real target's OpenSSH CPE returned 20 real CVE IDs including
+CVE-2024-6387 (regreSSHion). Follow-up fixes found while watching the
+agent consume that result:
+
+- **Fix (efficiency/reliability):** `cpe_lookup` used to return a bare
+  list of CVE IDs, forcing the agent to call `nvd_lookup` separately for
+  *each* ID to get CVSS/description — 20 matched CVEs meant 20 extra
+  requests, which is slow and risks hitting free-tier rate limits again
+  (see v0.3.1). `cpe_lookup` now returns full details (cve, cvss,
+  description, public_exploit, references) in one call, using the same
+  extraction/ranking logic as `nvd_lookup` (deduplicated into a shared
+  `_extract_cve_entries()` helper).
+- **Fix (real bug, pre-existing):** the `public_exploit` flag compared
+  reference tags case-sensitively against `"exploit"`, but NVD tags this
+  as `"Exploit"` (capital E) — the check could never actually match real
+  data, so `public_exploit` was always `False` regardless of ground
+  truth. Now does a case-insensitive comparison. Caught by a new unit
+  test for `cpe_lookup`'s output.
+- Added guidance to `CVE_PROMPT` to return an empty array `[]` when no
+  candidates are found, instead of a placeholder entry with null fields
+  (observed once in the wild — `[{"cve": null, ...}]` — which isn't a
+  valid finding and would break downstream consumers expecting real CVE
+  IDs).
+
 ## v0.4.0
 
 **Detection-quality fix, not just a bug fix.** Real-world testing against

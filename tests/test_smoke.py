@@ -122,6 +122,31 @@ def test_normalize_cpe_rejects_garbage():
     assert core._normalize_cpe("not-a-cpe-string") is None
 
 
+def test_cpe_lookup_returns_full_details_not_just_ids(monkeypatch):
+    """Regression test: cpe_lookup trai qua tra ve chi list ID CVE tran,
+    buoc agent phai goi rieng nvd_lookup cho tung ID de lay CVSS/mo ta -
+    ton them 1 request/CVE va de vuot rate limit khi CPE match nhieu ket
+    qua. Gio phai tra ve day du thong tin ngay trong 1 lan goi."""
+
+    fake_nvd_response = {
+        "vulnerabilities": [
+            {"cve": {
+                "id": "CVE-2024-6387",
+                "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 8.1}}]},
+                "descriptions": [{"value": "regreSSHion race condition in sshd"}],
+                "references": [{"url": "https://example.com", "tags": ["Exploit"]}],
+            }},
+        ]
+    }
+    monkeypatch.setattr(core, "_nvd_request", lambda params: fake_nvd_response)
+
+    result = json.loads(core.tool_cpe_lookup("cpe:/a:openbsd:openssh:9.6p1"))
+    assert result[0]["cve"] == "CVE-2024-6387"
+    assert result[0]["cvss"] == 8.1
+    assert "regreSSHion" in result[0]["description"]
+    assert result[0]["public_exploit"] is True
+
+
 def test_agent_run_records_nmap_result_into_board_services(monkeypatch):
     """Regression test: ReconAgent calling nmap_scan must actually persist
     the discovered services into board.services (previously set_services()/
