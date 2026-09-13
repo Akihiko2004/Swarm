@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.2
+
+- **Fix (UX):** `target` rejected anything that wasn't a bare hostname/IP,
+  so pasting a full challenge URL (e.g.
+  `https://398a07d83d5a1278.chal.ctf.ae`, common for CTF platforms) failed
+  with "Invalid hostname" instead of just working. `target` now accepts a
+  full URL, strips the scheme/path/query, and — if the URL includes an
+  explicit port and no `ports` argument was given — uses that port
+  automatically.
+
 ## v0.3.1
 
 Confirmed via audit log that CVE analysis was actually working correctly

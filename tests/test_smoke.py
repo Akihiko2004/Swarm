@@ -90,6 +90,23 @@ def test_blackboard_context_flags_unspecified_ports():
     assert "khong chi dinh" in ctx
 
 
+def test_shell_target_accepts_full_url():
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    out = s._act_set_target("https://398a07d83d5a1278.chal.ctf.ae")
+    assert "398a07d83d5a1278.chal.ctf.ae" in out
+    assert s.board.host == "398a07d83d5a1278.chal.ctf.ae"
+
+
+def test_shell_target_extracts_port_from_url():
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    s._act_set_target("https://example.com:31337")
+    assert s.board.ports == "31337"
+
+
 def test_agent_run_records_nmap_result_into_board_services(monkeypatch):
     """Regression test: ReconAgent calling nmap_scan must actually persist
     the discovered services into board.services (previously set_services()/
