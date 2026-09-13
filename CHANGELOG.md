@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.1
+
+Confirmed via audit log that CVE analysis was actually working correctly
+(genuine zero-result NVD lookups for "nginx 1.28.0" — a recent version
+with no matching public CVE, not a bug). The real issue surfaced only
+when the agent broadened its search to the bare keyword "nginx", which
+returned up to 50 results (including irrelevant CVEs from 2009) and blew
+past small free-tier token-per-minute limits on some providers (e.g. Groq
+free tier: 8000 TPM for some models), aborting the CVE phase mid-run with
+a 413 error.
+
+- **Fix:** `tool_nvd_lookup` now truncates descriptions to 120 chars
+  (was 200), keeps only 1 reference per CVE (was 3), and caps the
+  returned list to the 15 most relevant entries (sorted by public-exploit
+  status then CVSS score) regardless of how many the model requested —
+  bounding payload size so broad keyword searches don't blow small
+  free-tier token budgets.
+- Added guidance to `CVE_PROMPT`: stop after 2-3 specific version-keyword
+  attempts with no results instead of broadening to a generic product
+  name, since "no CVE found for this exact version" is a valid, common
+  outcome — not a reason to keep searching more aggressively.
+
 ## v0.3.0
 
 Root cause finally confirmed via the new `result:<tool>` audit logging
