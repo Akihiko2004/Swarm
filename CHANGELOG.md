@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.5.1
+
+**Regression from v0.5.0.** Testing against `example.com` (fronted by
+Cloudflare) produced 22 "findings" with high CVSS scores — but they were
+false positives: CVEs from completely unrelated products (e.g. a Django
+CVE) matched via an overly broad keyword search like "cloudflare" or
+"proxy" against a banner that isn't a real versioned product (Cloudflare
+deliberately hides the real backend). v0.5.0's auto-staging fix applied
+to *both* `nvd_lookup` and `cpe_lookup` results — but only `cpe_lookup`
+(CPE-based matching) is precise enough to auto-stage safely; `nvd_lookup`
+is free-text search and can match irrelevant CVEs when the agent searches
+with an overly generic keyword.
+
+- **Fix:** auto-staging of high-severity findings (introduced in v0.5.0)
+  now only applies to `cpe_lookup` results, never `nvd_lookup`. The
+  crash-survival benefit from v0.5.0 is preserved (CPE-based findings
+  still survive a later unrelated agent crash); the false-positive-flood
+  risk from broad keyword search is removed.
+- Added `CVE_PROMPT` guidance recognizing generic CDN/proxy/WAF banners
+  (no specific version, no CPE) as not analyzable by version-based CVE
+  lookup at all — the agent should return `[]` and note that the real
+  backend is hidden, instead of searching generic terms and reporting
+  whatever CVEs happen to match the word "proxy" or similar.
+- Added a regression test confirming `nvd_lookup` results never get
+  auto-staged into `board.findings`, alongside the existing test
+  confirming `cpe_lookup` results do.
+
 ## v0.5.0
 
 Confirmed v0.4.1's `cpe_lookup` fix works against a real target: it found

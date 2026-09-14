@@ -322,3 +322,61 @@ def test_cve_findings_survive_agent_crash_after_tool_success(monkeypatch):
 
     assert out.startswith("LLM error")
     assert any(f.get("cve") == "CVE-2024-6387" for f in board.findings)
+
+
+def test_nvd_lookup_results_are_not_auto_staged_as_findings(monkeypatch):
+    """Regression test: v0.5.0 tung auto-stage ca ket qua tu nvd_lookup,
+    gay false positive hang loat khi keyword qua rong (vd banner CDN chung
+    chung "Cloudflare http proxy" khien agent tim "cloudflare"/"proxy" va
+    vo phai CVE cua san pham khong lien quan). CHI cpe_lookup (CPE-based,
+    chinh xac ve san pham+version) duoc phep auto-stage."""
+
+    class FakeFn:
+        def __init__(self, name, arguments):
+            self.name = name
+            self.arguments = arguments
+
+    class FakeToolCall:
+        def __init__(self, id_, name, arguments):
+            self.id = id_
+            self.type = "function"
+            self.function = FakeFn(name, arguments)
+
+    class FakeMessage:
+        def __init__(self, content, tool_calls):
+            self.role = "assistant"
+            self.content = content
+            self.tool_calls = tool_calls
+
+    class FakeResponse:
+        def __init__(self, message):
+            self.choices = [type("C", (), {"message": message})()]
+
+    call_count = {"n": 0}
+
+    def fake_create(**kwargs):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            tc = FakeToolCall("call_1", "nvd_lookup",
+                               '{"keyword": "proxy", "max_results": 10}')
+            return FakeResponse(FakeMessage(None, [tc]))
+        return FakeResponse(FakeMessage("[]", None))
+
+    fake_client = type("FakeClient", (), {
+        "chat": type("Chat", (), {"completions": type("Comp", (), {"create": staticmethod(fake_create)})()})(),
+    })()
+
+    monkeypatch.setattr(core, "get_client", lambda: fake_client)
+    monkeypatch.setitem(
+        core.AGENT_TOOLS["cve"], "nvd_lookup",
+        lambda **kwargs: json.dumps([
+            {"cve": "CVE-2017-7235", "cvss": 9.8,
+             "description": "Unrelated Django CVE matched via generic keyword",
+             "public_exploit": True, "references": []},
+        ]),
+    )
+
+    board = core.Blackboard(host="example.com", ports="443")
+    core.CveAgent(board).run()
+
+    assert board.findings == []
