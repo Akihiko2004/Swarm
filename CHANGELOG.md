@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.6.0
+
+UI/UX pass on the interactive shell — no functional pipeline changes,
+purely presentation and a new export feature.
+
+- **UI:** shell now uses `rich` for colored, formatted output:
+  - Startup banner and `(pentest)` prompt are now colored.
+  - `status` renders as a bordered dashboard panel, with findings broken
+    down by severity (critical/high/medium counts).
+  - `findings` renders as a color-coded table (red/yellow/green by CVSS
+    band) sorted by severity, instead of raw JSON.
+  - `recon`, `cve`, `exploit`, `report`, `run`, and `ask` show a spinner
+    while the underlying (often slow, 10-60s) operation runs, so the
+    shell no longer looks frozen.
+  - `ask` mode's tool-call trace is now dimmed/colored instead of plain
+    `[agent -> ...]` text.
+- **Feature:** new `export <file>` command (and `export_results` tool for
+  `ask` mode) writes the full session (services, findings, verified
+  exploits, errors) to a file — Markdown (`.md`, human-readable report
+  with a findings table) or JSON (any other extension, machine-readable).
+- Added `rich>=13.0` as a dependency.
+- Note: the plain-text `_act_*` methods used internally by `ask` mode are
+  unchanged (no ANSI/markup) — coloring is applied only at the `do_*`
+  command layer, so LLM-facing text stays clean.
+
 ## v0.5.1
 
 **Regression from v0.5.0.** Testing against `example.com` (fronted by

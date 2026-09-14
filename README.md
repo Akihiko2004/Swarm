@@ -110,10 +110,11 @@ pentest-agent
 (pentest) target 10.10.10.5 80,443,22
 (pentest) recon
 (pentest) cve
-(pentest) findings
+(pentest) findings           # color-coded table, sorted by severity
+(pentest) status             # dashboard panel: services, findings breakdown, errors
 (pentest) exploit_mode on
 (pentest) exploit
-(pentest) report findings.txt
+(pentest) export report.md   # or report.json — writes full results to a file
 ```
 
 ### Natural-language agent mode

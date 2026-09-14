@@ -380,3 +380,42 @@ def test_nvd_lookup_results_are_not_auto_staged_as_findings(monkeypatch):
     core.CveAgent(board).run()
 
     assert board.findings == []
+
+
+def test_export_writes_markdown_report(tmp_path):
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    s.board = core.Blackboard(host="example.com", ports="443")
+    s.board.services = {"443": {"banner": "nginx 1.28.0", "cpe": []}}
+    s.board.add_finding({"cve": "CVE-2024-6387", "cvss": 8.1, "kev": False,
+                          "public_exploit": True, "matched_service": ["22"]})
+
+    out_file = tmp_path / "report.md"
+    result = s._act_export(str(out_file))
+    assert result.startswith("OK")
+    content = out_file.read_text()
+    assert "CVE-2024-6387" in content
+    assert "nginx 1.28.0" in content
+
+
+def test_export_writes_json_when_no_md_extension(tmp_path):
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    s.board = core.Blackboard(host="example.com", ports="443")
+    s.board.add_finding({"cve": "CVE-2024-6387", "cvss": 8.1, "kev": False,
+                          "public_exploit": True, "matched_service": ["22"]})
+
+    out_file = tmp_path / "report.json"
+    s._act_export(str(out_file))
+    data = json.loads(out_file.read_text())
+    assert data["host"] == "example.com"
+    assert data["findings"][0]["cve"] == "CVE-2024-6387"
+
+
+def test_export_requires_target_set():
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    assert s._act_export("out.json").startswith("ERROR")
