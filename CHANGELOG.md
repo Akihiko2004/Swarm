@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.5.0
+
+Confirmed v0.4.1's `cpe_lookup` fix works against a real target: it found
+CVE-2024-6387 (regreSSHion, CVSS 8.1, public_exploit: true) correctly.
+But the finding never made it into `board.findings` — audit log showed
+the agent crashed on a later, unrelated tool call before it could produce
+its final JSON summary.
+
+- **Fix (data-loss bug):** `board.findings` was only ever populated from
+  a `CveAgent`'s final JSON text output. If anything went wrong *later*
+  in that agent's run — even something unrelated to the real finding,
+  like a malformed `kev_check` call — the entire run's results were lost,
+  discarding CVEs that had already been genuinely found via `cpe_lookup`/
+  `nvd_lookup` moments earlier. High-severity results (CVSS >= 7 or
+  `public_exploit: true`) are now staged directly into `board.findings`
+  as soon as the tool call returns, the same pattern already used for
+  `board.services` (v0.3.0) — no longer dependent on the agent finishing
+  cleanly.
+- **Fix:** `tool_kev_check` was missing the `headers=HEADERS` (custom
+  User-Agent) that every other HTTP call in the codebase sets, causing
+  CISA's KEV feed request to sometimes get blocked/challenged and return
+  a non-JSON response — surfacing as a confusing `Expecting value: line 1
+  column 1` error on every call. Added the header and `raise_for_status()`
+  for clearer errors on non-200 responses.
+- Added a regression test simulating exactly this failure mode (tool
+  succeeds with a real finding, then the next LLM call raises) to make
+  sure the finding survives.
+
 ## v0.4.1
 
 Confirmed via audit log that v0.4.0's CPE fix works correctly — `cpe_lookup`

@@ -261,3 +261,64 @@ def test_agent_run_falls_back_to_http_probe_when_nmap_finds_nothing(monkeypatch)
     assert "30153" in board.services
     assert "nginx/1.28.0" in board.services["30153"]["banner"]
     assert any("nginx/1.28.0" in t for t in board.web_tech)
+
+
+def test_cve_findings_survive_agent_crash_after_tool_success(monkeypatch):
+    """Regression test cho ca thuc te: cpe_lookup tim ra CVE that (vd
+    CVE-2024-6387), nhung agent crash o buoc SAU do (vd loi validate tham
+    so tool kev_check). Truoc fix, board.findings van rong vi chi duoc ghi
+    tu JSON cuoi cung cua agent - crash giua chung = mat trang ket qua da
+    tim duoc. Gio phai duoc "stage" ngay khi cpe_lookup tra ve."""
+
+    class FakeFn:
+        def __init__(self, name, arguments):
+            self.name = name
+            self.arguments = arguments
+
+    class FakeToolCall:
+        def __init__(self, id_, name, arguments):
+            self.id = id_
+            self.type = "function"
+            self.function = FakeFn(name, arguments)
+
+    class FakeMessage:
+        def __init__(self, content, tool_calls):
+            self.role = "assistant"
+            self.content = content
+            self.tool_calls = tool_calls
+
+    class FakeResponse:
+        def __init__(self, message):
+            self.choices = [type("C", (), {"message": message})()]
+
+    call_count = {"n": 0}
+
+    def fake_create(**kwargs):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            tc = FakeToolCall("call_1", "cpe_lookup",
+                               '{"cpe": "cpe:/a:openbsd:openssh:9.6p1"}')
+            return FakeResponse(FakeMessage(None, [tc]))
+        # Mo phong crash: LLM/provider tra ve loi ngay sau khi da co ket
+        # qua cpe_lookup that (vd tool call sau do bi tu choi boi provider).
+        raise RuntimeError("Tool call validation failed: missing properties: 'cve_id'")
+
+    fake_client = type("FakeClient", (), {
+        "chat": type("Chat", (), {"completions": type("Comp", (), {"create": staticmethod(fake_create)})()})(),
+    })()
+
+    monkeypatch.setattr(core, "get_client", lambda: fake_client)
+    monkeypatch.setitem(
+        core.AGENT_TOOLS["cve"], "cpe_lookup",
+        lambda **kwargs: json.dumps([
+            {"cve": "CVE-2024-6387", "cvss": 8.1,
+             "description": "regreSSHion race condition in sshd",
+             "public_exploit": True, "references": []},
+        ]),
+    )
+
+    board = core.Blackboard(host="154.57.164.73", ports="22")
+    out = core.CveAgent(board).run()
+
+    assert out.startswith("LLM error")
+    assert any(f.get("cve") == "CVE-2024-6387" for f in board.findings)
