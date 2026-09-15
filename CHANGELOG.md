@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.1
+
+- **Fix:** `validate_host` required a full FQDN (at least one dot, with
+  the final label alpha-only, approximating a TLD), rejecting perfectly
+  valid single-label hostnames like `localhost`, `printer`, or `dc01` —
+  common targets for internal/lab pentesting. Now accepts both
+  single-label hostnames and multi-label FQDNs, while still restricting
+  to safe characters (alphanumeric, hyphen, dot) and rejecting a leading
+  `-` (command-injection guard, unchanged).
+
 ## v0.6.0
 
 UI/UX pass on the interactive shell — no functional pipeline changes,

@@ -419,3 +419,21 @@ def test_export_requires_target_set():
     s = cli.PentestShell()
     s.acked = True
     assert s._act_export("out.json").startswith("ERROR")
+
+
+def test_validate_host_accepts_single_label_hostname():
+    """Regression test: regex cu bat buoc phai co FQDN (co dau cham +
+    label cuoi toan chu), tu choi hostname 1 nhan hop le nhu 'localhost'
+    - rat pho bien trong pentest noi bo/lab."""
+    assert core.validate_host("localhost") == "localhost"
+    assert core.validate_host("printer") == "printer"
+    assert core.validate_host("dc01") == "dc01"
+
+
+def test_shell_target_accepts_url_with_port_and_fragment():
+    from pentest_swarm import cli
+    s = cli.PentestShell()
+    s.acked = True
+    s._act_set_target("http://localhost:3000/#/")
+    assert s.board.host == "localhost"
+    assert s.board.ports == "3000"
