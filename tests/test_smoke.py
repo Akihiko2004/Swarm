@@ -437,3 +437,62 @@ def test_shell_target_accepts_url_with_port_and_fragment():
     s._act_set_target("http://localhost:3000/#/")
     assert s.board.host == "localhost"
     assert s.board.ports == "3000"
+
+
+# =====================================================================
+# Webscanner unit tests (no real network needed)
+# =====================================================================
+class TestWebscanner:
+    def setup_method(self):
+        from pentest_swarm import webscanner
+        self.ws = webscanner
+
+    def test_parse_version(self):
+        assert self.ws._parse_version("3.6.0") == (3, 6, 0)
+        assert self.ws._parse_version("1.11.1") == (1, 11, 1)
+        assert self.ws._parse_version("garbage") == (0,)
+
+    def test_is_vulnerable_below_only(self):
+        vuln = {"below": "2.0.0"}
+        assert self.ws._is_vulnerable("1.9.9", vuln) is True
+        assert self.ws._is_vulnerable("2.0.0", vuln) is False
+
+    def test_is_vulnerable_range(self):
+        vuln = {"atOrAbove": "1.7.0", "below": "3.0.0"}
+        assert self.ws._is_vulnerable("1.6.9", vuln) is False
+        assert self.ws._is_vulnerable("2.0.0", vuln) is True
+        assert self.ws._is_vulnerable("3.0.0", vuln) is False
+
+    def test_filecontent_matching(self, monkeypatch):
+        from pentest_swarm import webscanner
+        placeholder = webscanner.RETIRE_VERSION_PLACEHOLDER  # §§version§§
+        fake_db = {
+            "testlib": {
+                "vulnerabilities": [{"below": "2.0.0", "severity": "high",
+                    "identifiers": {"summary": "RCE", "CVE": ["CVE-2024-9999"]},
+                    "info": []}],
+                "extractors": {
+                    "filecontent": [f"/\\*!? TestLib v({placeholder})"]
+                }
+            }
+        }
+        monkeypatch.setattr(self.ws, "_get_retire_db", lambda: fake_db)
+        patterns = self.ws._build_filecontent_patterns(fake_db)
+        content = "/*! TestLib v1.5.3 | license MIT */"
+        matches = self.ws._match_filecontent(content, patterns, fake_db)
+        assert matches == [{"lib": "testlib", "version": "1.5.3"}]
+        vulns = self.ws._check_vulns("testlib", "1.5.3", fake_db)
+        assert len(vulns) == 1
+        assert vulns[0]["cves"] == ["CVE-2024-9999"]
+        # Version >= 2.0.0 khong bi anh huong
+        assert self.ws._check_vulns("testlib", "2.0.0", fake_db) == []
+
+    def test_collect_js_urls(self):
+        html = '''<html>
+        <script src="/assets/main.js"></script>
+        <script src="https://cdn.example.com/jquery-1.11.0.min.js"></script>
+        </html>'''
+        urls = self.ws._collect_js_urls("http://localhost:3000", html)
+        assert any("main.js" in u for u in urls)
+        assert any("jquery" in u for u in urls)
+        assert all(u.startswith("http") for u in urls)

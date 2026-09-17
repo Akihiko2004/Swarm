@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.7.0
+
+New module `webscanner.py` — web-application layer scanning to complement
+the network/service-level pipeline. Trigger: OWASP Juice Shop (and most
+modern web apps) deliberately hide their `Server`/`X-Powered-By` headers
+and have no meaningful NVD CPE, so the existing recon→CVE pipeline always
+returned zero findings for them. Their real vulnerability surface is
+client-side JS libraries (jQuery, Angular, lodash...) and exposed
+endpoints — detectable only by inspecting the app itself.
+
+### New: `webscan` command + tool
+
+Three checks per URL, all in one call:
+
+1. **JS library fingerprinting (Retire.js-style)** — fetches the target's
+   HTML, collects `<script>` URLs, scans each JS file's content against
+   the live [Retire.js DB](https://github.com/RetireJS/retire.js). Detects
+   by filename pattern and file content (version string extraction).
+   Returns matched lib + version + applicable CVEs/severity. The Retire.js
+   DB is cached for 24h.
+
+2. **Security header audit** — checks for missing hardening headers (CSP,
+   HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy,
+   Permissions-Policy) and leaking info headers (Server, X-Powered-By,
+   X-AspNet-Version...).
+
+3. **Passive endpoint discovery** — probes ~30 commonly exposed paths
+   (`/.env`, `/.git/HEAD`, `/api-docs`, `/swagger.json`, `/actuator`,
+   `/graphql`, `/admin`, `/phpinfo.php`...) and reports any that return
+   non-404/non-403 responses.
+
+CLI:
+- New `webscan [url]` command — auto-builds URL from current target if
+  omitted; renders results as colored rich tables (security headers,
+  endpoints, vuln JS libs); stages CVE findings into `board.findings`.
+- `recon` now calls `webscan` automatically after `http_probe` confirms
+  a live web service.
+- `ask` agent can request `webscan` as a tool.
+
+Fixed while writing tests:
+- `_parse_version("garbage")` returned `()` instead of `(0,)` when no
+  digits were found — comparison against `(0,)` then failed silently.
+
 ## v0.6.1
 
 - **Fix:** `validate_host` required a full FQDN (at least one dot, with
