@@ -496,3 +496,102 @@ class TestWebscanner:
         assert any("main.js" in u for u in urls)
         assert any("jquery" in u for u in urls)
         assert all(u.startswith("http") for u in urls)
+
+
+    def test_endpoint_discovery_skips_spa_false_positives(self, monkeypatch):
+        """SPA (Angular/React) tra ve index.html (200) cho moi route vi
+        client-side routing - phai loc ra, khong duoc bao cao la endpoint
+        that."""
+        from pentest_swarm import webscanner
+
+        # Gia lap trang chinh tra ve 50000 byte HTML
+        fake_html = b"<html>" + b"x" * 49990 + b"</html>"
+
+        def fake_get(url, **kwargs):
+            class FakeResp:
+                status_code = 200
+                content = fake_html
+                text = fake_html.decode()
+                headers = {"content-type": "text/html; charset=utf-8"}
+                def raise_for_status(self): pass
+                def __enter__(self): return self
+                def __exit__(self, *a): pass
+            return FakeResp()
+
+        monkeypatch.setattr(webscanner.requests, "get", fake_get)
+        results = webscanner.discover_endpoints("http://localhost:3000")
+        # Tat ca response cung kich thuoc voi trang chinh -> deu la FP, bo qua
+        assert results == []
+
+
+def test_webscan_auto_stages_js_findings_into_board(monkeypatch):
+        """Regression test: webscan tool ket qua phai duoc auto-stage vao
+        board.findings ngay lap tuc, khong doi agent hoan thanh."""
+        from pentest_swarm import webscanner
+
+        fake_scan_result = {
+            "url": "http://localhost:3000",
+            "headers_check": {"missing_security_headers": [], "leaking_info_headers": []},
+            "endpoints": [],
+            "js_findings": [{
+                "file_url": "http://localhost:3000/vendor.js",
+                "lib": "jquery",
+                "version": "1.11.1",
+                "detection": "filecontent",
+                "vulns": [{
+                    "severity": "high",
+                    "summary": "XSS via jQuery",
+                    "cves": ["CVE-2015-9251"],
+                    "ghsa": "",
+                    "cwe": [],
+                    "info": [],
+                }]
+            }],
+            "errors": [],
+        }
+
+        class FakeFn:
+            def __init__(self, name, arguments):
+                self.name = name
+                self.arguments = arguments
+
+        class FakeToolCall:
+            def __init__(self, id_, name, arguments):
+                self.id = id_
+                self.type = "function"
+                self.function = FakeFn(name, arguments)
+
+        class FakeMessage:
+            def __init__(self, content, tool_calls):
+                self.role = "assistant"
+                self.content = content
+                self.tool_calls = tool_calls
+
+        class FakeResponse:
+            def __init__(self, message):
+                self.choices = [type("C", (), {"message": message})()]
+
+        call_count = {"n": 0}
+
+        def fake_create(**kwargs):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                tc = FakeToolCall("call_1", "webscan",
+                                   '{"url": "http://localhost:3000"}')
+                return FakeResponse(FakeMessage(None, [tc]))
+            return FakeResponse(FakeMessage("Recon done", None))
+
+        fake_client = type("FakeClient", (), {
+            "chat": type("Chat", (), {
+                "completions": type("Comp", (), {"create": staticmethod(fake_create)})()})()})()
+
+        monkeypatch.setattr(core, "get_client", lambda: fake_client)
+        monkeypatch.setitem(
+            core.AGENT_TOOLS["recon"], "webscan",
+            lambda **kwargs: json.dumps(fake_scan_result),
+        )
+
+        board = core.Blackboard(host="localhost", ports="3000")
+        core.ReconAgent(board).run()
+
+        assert any(f.get("cve") == "CVE-2015-9251" for f in board.findings)

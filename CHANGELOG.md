@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.1
+
+Three fixes found immediately from real-world testing against OWASP
+Juice Shop (Angular SPA on localhost:3000).
+
+- **Fix (false positive flood):** `discover_endpoints` reported 200 for
+  every path (`/.env`, `/.git/HEAD`, `/actuator`...) because Angular's
+  client-side routing returns `index.html` (same content, same size) for
+  all routes that don't match a real server route. Now fetches a baseline
+  response for the root URL and filters out any 200 with Content-Type
+  `text/html` and size within 5% of baseline — these are SPA catch-all
+  redirects, not real endpoints.
+- **Fix (findings silently dropped):** `webscan` tool results were
+  processed by the agent LLM but never auto-staged into `board.findings`
+  — only `cpe_lookup` had an auto-stage hook in `Agent.run()`. Added the
+  same hook for `webscan` so JS library CVEs survive even if the agent
+  crashes or forgets to include them in its final summary.
+- **Fix (JS libs missed in bundled SPAs):** Angular/React/Vite apps
+  bundle all JS into hash-named files (`main.abc123.js`) listed in the
+  HTML. The filecontent scan already works for those, but when the HTML
+  parse misses some, common bundle paths (`/main.js`, `/vendor.js`,
+  `/chunk-vendors.js`...) are now also probed directly so version strings
+  in bundled files have another chance to be scanned.
+
 ## v0.7.0
 
 New module `webscanner.py` — web-application layer scanning to complement
