@@ -1,5 +1,54 @@
 # Changelog
 
+## v0.8.0
+
+**Major feature: `pentest` command — autonomous AI pentest agent.**
+
+New module `pentest_agent.py` adds `PentestMasterAgent`, replacing the
+manual command-by-command workflow with a single command that autonomously
+runs the full pentest methodology on a target.
+
+### Architecture
+
+Where the previous design used separate, fixed-phase agents
+(`ReconAgent` → `CveAgent` → `ExploitAgent` → `ReportAgent`) called in
+a predetermined sequence by a thin orchestrator, `PentestMasterAgent` is
+a single unified agent with access to **all tools at once** and its own
+decision loop. It decides what to do next based on what it has found so
+far — adapting to each target rather than following a script.
+
+### Tools available to the master agent
+
+All recon, vuln, and verify tools, plus four new agent-layer tools:
+- `record_finding(title, severity, confidence, affected, cve, evidence, remediation)` —
+  explicitly records a finding with structured metadata including remediation
+  guidance; stages into both `self._full_findings` (for the report) and
+  `board.findings` (for the dashboard).
+- `request_exploit_approval(cve, description, risk_level)` — asks the
+  operator for confirmation before any sandbox run; without approval the
+  agent skips exploit verification rather than proceeding unilaterally.
+- `finalize_report(executive_summary, conclusion, methodology_notes)` —
+  generates a structured Markdown report sorted by severity, with evidence,
+  remediation guidance, and a KEV indicator.
+- `run_in_sandbox` — same sandboxed Docker verification as before, but now
+  gated behind `request_exploit_approval` in the agent's system prompt.
+
+### New `pentest` CLI command
+
+```
+(pentest) pentest localhost 3000
+(pentest) pentest https://target.ctf.ae
+```
+
+The agent runs through the full OWASP Testing Guide–inspired sequence:
+recon → enumeration → vuln analysis → (operator-approved) verify → report.
+At each step it prints what it is doing in real time (icons, tool names,
+key results). It asks the operator before any sandbox run and offers to
+save the report to a file at the end.
+
+The previous manual commands (`recon`, `cve`, `exploit`, `webscan`, etc.)
+still work for step-by-step control when needed.
+
 ## v0.7.1
 
 Three fixes found immediately from real-world testing against OWASP

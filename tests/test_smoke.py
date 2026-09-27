@@ -595,3 +595,72 @@ def test_webscan_auto_stages_js_findings_into_board(monkeypatch):
         core.ReconAgent(board).run()
 
         assert any(f.get("cve") == "CVE-2015-9251" for f in board.findings)
+
+
+# =====================================================================
+# PentestMasterAgent smoke tests
+# =====================================================================
+class TestPentestMasterAgent:
+    def _make_agent(self, monkeypatch):
+        from rich.console import Console
+        from pentest_swarm import pentest_agent
+        board = core.Blackboard(host="localhost", ports="3000")
+        agent = pentest_agent.PentestMasterAgent(
+            board=board, console=Console(quiet=True))
+        return agent, board
+
+    def test_record_finding_stages_to_board(self, monkeypatch):
+        agent, board = self._make_agent(monkeypatch)
+        result = json.loads(agent._tool_record_finding(
+            title="Test XSS", severity="high", confidence="likely",
+            affected="port 80", cve="CVE-2015-9251", cvss=7.5))
+        assert result["status"] == "recorded"
+        assert len(agent._full_findings) == 1
+        assert any(f.get("cve") == "CVE-2015-9251" for f in board.findings)
+
+    def test_exploit_approval_denied_without_callback(self, monkeypatch):
+        agent, _ = self._make_agent(monkeypatch)
+        result = json.loads(agent._tool_request_approval(
+            cve="CVE-2024-6387",
+            description="Detection-only SSH banner grab",
+            risk_level="low"))
+        assert result["approved"] is False
+
+    def test_exploit_approval_with_callback(self, monkeypatch):
+        from rich.console import Console
+        from pentest_swarm import pentest_agent
+        board = core.Blackboard(host="localhost", ports="22")
+        agent = pentest_agent.PentestMasterAgent(
+            board=board,
+            console=Console(quiet=True),
+            approve_cb=lambda cve, desc, risk: True,  # auto-approve
+        )
+        result = json.loads(agent._tool_request_approval(
+            cve="CVE-2024-6387", description="Check banner", risk_level="low"))
+        assert result["approved"] is True
+
+    def test_finalize_report_generates_markdown(self, monkeypatch):
+        agent, _ = self._make_agent(monkeypatch)
+        agent._tool_record_finding("Missing CSP", "medium", "confirmed",
+                                    "HTTP headers", cvss=5.5)
+        result = json.loads(agent._tool_finalize_report(
+            executive_summary="One medium issue found.",
+            conclusion="Remediate the missing CSP header."))
+        assert result["status"] == "report_finalized"
+        assert result["total_findings"] == 1
+        assert "Missing CSP" in agent._report
+        assert "## Executive Summary" in agent._report
+
+    def test_auto_stage_nmap_results(self, monkeypatch):
+        agent, board = self._make_agent(monkeypatch)
+        nmap_result = json.dumps({"22": {"banner": "OpenSSH 9.6p1", "cpe": []}})
+        agent._auto_stage("nmap_scan", nmap_result)
+        assert "22" in board.services
+
+    def test_auto_stage_cpe_lookup_high_cvss(self, monkeypatch):
+        agent, board = self._make_agent(monkeypatch)
+        cpe_result = json.dumps([{
+            "cve": "CVE-2024-6387", "cvss": 8.1,
+            "description": "regreSSHion", "public_exploit": True, "references": []}])
+        agent._auto_stage("cpe_lookup", cpe_result)
+        assert any(f.get("cve") == "CVE-2024-6387" for f in board.findings)
